@@ -5,7 +5,6 @@ import { SessionService } from './session.service';
 import type { UserLoginDto } from './dto/user-login.dto';
 import type { CreateSessionDto } from './dto/create-session.dto';
 import type { CreateUserDto } from '../users/dto/create-user.dto';
-import { CreateUserDtoSchema } from '../users/dto/create-user.dto';
 import * as bcrypt from 'bcrypt';
 @Injectable()
 export class AuthService {
@@ -39,7 +38,7 @@ export class AuthService {
       userId: user.id,
     };
     const sessionId = this.sessionService.createSession(userData);
-    const { password, ...restUser } = user;
+    const { password: _password, ...restUser } = user;
 
     const result = {
       restUser,
@@ -48,7 +47,24 @@ export class AuthService {
     return result;
   }
 
-  async createUser(dto: CreateUserDto){
-    
+  async createUser(dto: CreateUserDto) {
+    const { password, ...rest } = dto;
+
+    return this.prisma.user.create({
+      data: {
+        ...rest,
+        password: await bcrypt.hash(password, 12),
+      },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        bio: true,
+        profilePhoto: true,
+        coverPhoto: true,
+        createdAt: true,
+      },
+    });
   }
 }

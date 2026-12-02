@@ -5,6 +5,7 @@ import { SessionService } from './session.service';
 
 @Module({
   providers: [AuthService, SessionService],
-  controllers: [AuthController]
+  controllers: [AuthController],
+  exports: [SessionService],
 })
 export class AuthModule {}
