@@ -4,21 +4,22 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { Observable } from 'rxjs';
 import { Request } from 'express';
 import { SessionService } from '../../../auth/session.service';
+
+export type AuthedRequest = Request & {user?: { id: string }};
 @Injectable()
 export class SessionGuard implements CanActivate {
   constructor(private readonly sessions: SessionService) {}
   canActivate(ctx: ExecutionContext): boolean {
-    const req = ctx.switchToHttp().getRequest<Request>();
+    const req = ctx.switchToHttp().getRequest<AuthedRequest>();
 
-    const cookie = req.cookies['sid'];
-    const ok = this.sessions.getUserId(cookie) ? true : false;
-    if (!ok) {
+    const sid = req.cookies['sid'];
+    const userId = sid ? this.sessions.getUserId(sid) : null;
+    if (!userId) {
       throw new UnauthorizedException('Invalid Session');
     }
-
+req.user = { id: userId };
     return true;
   }
 }
