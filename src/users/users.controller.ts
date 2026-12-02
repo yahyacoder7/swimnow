@@ -1,26 +1,16 @@
 import {
   Controller,
   Get,
-  Post,
   Body,
   Patch,
   Param,
   Delete,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
-import { CreateUserDtoSchema, type CreateUserDto } from './dto/create-user.dto';
 import type { UpdateUserDto } from './dto/update-user.dto';
-import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe-';
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
-
-  @Post('register')
-  create(
-    @Body(new ZodValidationPipe(CreateUserDtoSchema)) data: CreateUserDto,
-  ) {
-    return this.usersService.create(data);
-  }
 
   @Get()
   findAll() {
