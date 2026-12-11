@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
@@ -63,6 +67,9 @@ export class UsersService {
   async updateAvatar(userId: string, file: Express.Multer.File) {
     if (!userId) {
       throw new UnauthorizedException('User not authenticated');
+    }
+    if (!file) {
+      throw new BadRequestException('avatar image is required');
     }
     const bucketName = this.configService.get<string>('MINIO_BUCKET_AVATARS');
     if (!bucketName) {
