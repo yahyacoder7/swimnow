@@ -7,7 +7,7 @@ import { UsersModule } from './users/users.module';
 import { PostModule } from './post/post.module';
 import { AuthModule } from './auth/auth.module';
 import { CommentModule } from './comment/comment.module';
-
+import { StorageModule } from './storage/storage.module';
 @Module({
   imports: [
     // Loads .env into process.env and makes ConfigService injectable everywhere.
@@ -17,6 +17,7 @@ import { CommentModule } from './comment/comment.module';
     PostModule,
     AuthModule,
     CommentModule,
+    StorageModule,
   ],
   controllers: [AppController],
   providers: [AppService],
