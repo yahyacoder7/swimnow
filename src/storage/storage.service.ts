@@ -6,9 +6,10 @@ import {
   DeleteObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+import { S3ServiceException } from '@aws-sdk/client-s3';
 import { ConfigService } from '@nestjs/config';
 import { Logger } from '@nestjs/common';
-import { empty } from '../generated/prisma/internal/prismaNamespace';
+import { PutBucketPolicyCommand } from '@aws-sdk/client-s3';
 @Injectable()
 export class StorageService implements OnModuleInit {
   private readonly client: S3Client;
@@ -37,31 +38,60 @@ export class StorageService implements OnModuleInit {
     try {
       await this.client.send(new CreateBucketCommand({ Bucket: bucketName }));
     } catch (e) {
-      if (e instanceof Error)
-        this.logger.error('Create Bucket Failed', e.stack);
+      if (
+        e instanceof S3ServiceException &&
+        e.$metadata.httpStatusCode === 409
+      ) {
+        this.logger.error(`Bucket ${bucketName} already exists.`);
+      } else {
+        this.logger.error(`Error creating bucket ${bucketName}:`, e);
+      }
     }
+  }
+  async makeBucketPublic(bucket: string) {
+    await this.client.send(
+      new PutBucketPolicyCommand({
+        Bucket: bucket,
+        Policy: JSON.stringify({
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Effect: 'Allow',
+              Principal: { AWS: ['*'] },
+              Action: ['s3:GetObject'],
+              Resource: [`arn:aws:s3:::${bucket}/*`],
+            },
+          ],
+        }),
+      }),
+    );
+    this.logger.log(`Bucket ${bucket} set to public-read`);
   }
   async onModuleInit() {
     const buckets = [this.mediaBucket, this.avatarBucket];
 
     for (const bucket of buckets) {
       try {
-        const exist = await this.client.send(
-          new HeadBucketCommand({ Bucket: bucket }),
-        );
-        if (!exist) {
+        await this.client.send(new HeadBucketCommand({ Bucket: bucket }));
+      } catch (e) {
+        if (
+          e instanceof S3ServiceException &&
+          e.$metadata.httpStatusCode === 404
+        ) {
           this.logger.error(`Bucket ${bucket} does not exist. Creating...`);
           await this.createBucket(bucket);
           this.logger.log(`Bucket ${bucket} created successfully.`);
+        } else {
+          throw new Error(`Error checking bucket ${bucket}: ${e}`);
         }
-      } catch (e) {
-        this.logger.error(`Error checking bucket ${bucket}:`, e);
+
       }
+        await this.makeBucketPublic(bucket);
     }
   }
 
   // Uploads a file to the specified bucket with the given key and content type.
-  async upload(
+  async uploadFile(
     bucket: string,
     key: string,
     buffer: Buffer,
@@ -88,6 +118,7 @@ export class StorageService implements OnModuleInit {
 
   // Get URL: construct public URL (no API call)
   getPublicUrl(bucket: string, key: string): string {
-    return `${this.publicUrl}/${bucket}/${key}`;
+    const url = `${this.publicUrl}/${bucket}/${key}`;
+    return url;
   }
 }
