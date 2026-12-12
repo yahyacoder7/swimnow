@@ -1,6 +1,8 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -16,43 +18,121 @@ export class UsersService {
     private readonly configService: ConfigService,
   ) {}
 
-  findAll() {
-    const users = this.prisma.user.findMany();
-    return users;
-  }
-
-  async findOne(id: string) {
+  async findAll(userId: string) {
     const user = await this.prisma.user.findUnique({
-      where: {
-        id: id,
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        bio: true,
+        profilePhoto: true,
+        coverPhoto: true,
+        createdAt: true,
       },
     });
-    console.log('user:', user);
-    return user;
-  }
-  update(id: string, updateUser: UpdateUserDto) {
-    if (updateUser == null) {
-      throw new Error('updateUser is null');
+    if (!user) {
+      throw new NotFoundException('User not found');
     }
-    const user = this.prisma.user.update({
-      where: {
-        id: id,
+    const bucket = this.configService.get<string>('MINIO_BUCKET_AVATARS')!;
+    return {
+      ...user,
+      profilePhoto: user.profilePhoto
+        ? this.storageService.getPublicUrl(bucket, user.profilePhoto)
+        : null,
+      coverPhoto: user.coverPhoto
+        ? this.storageService.getPublicUrl(bucket, user.coverPhoto)
+        : null,
+    };
+  }
+
+  async findOne(id: string, userId: string) {
+    if (id !== userId) {
+      throw new ForbiddenException('You can only access your own profile');
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        bio: true,
+        profilePhoto: true,
+        coverPhoto: true,
+        createdAt: true,
       },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    const bucket = this.configService.get<string>('MINIO_BUCKET_AVATARS')!;
+    return {
+      ...user,
+      profilePhoto: user.profilePhoto
+        ? this.storageService.getPublicUrl(bucket, user.profilePhoto)
+        : null,
+      coverPhoto: user.coverPhoto
+        ? this.storageService.getPublicUrl(bucket, user.coverPhoto)
+        : null,
+    };
+  }
+  async update(id: string, userId: string, updateUser: UpdateUserDto) {
+    if (id !== userId) {
+      throw new ForbiddenException('You can only update your own profile');
+    }
+    const user = await this.prisma.user.update({
+      where: { id },
       data: updateUser,
-    });
-    return user;
-  }
-
-  remove(id: string) {
-    const user = this.prisma.user.delete({
-      where: {
-        id: id,
+      select: {
+        id: true,
+        email: true,
+        bio: true,
+        profilePhoto: true,
+        coverPhoto: true,
+        createdAt: true,
       },
     });
-    return user;
+    const bucket = this.configService.get<string>('MINIO_BUCKET_AVATARS')!;
+    return {
+      ...user,
+      profilePhoto: user.profilePhoto
+        ? this.storageService.getPublicUrl(bucket, user.profilePhoto)
+        : null,
+      coverPhoto: user.coverPhoto
+        ? this.storageService.getPublicUrl(bucket, user.coverPhoto)
+        : null,
+    };
   }
 
-  async getUserPosts(id: string) {
+  async remove(id: string, userId: string) {
+    if (id !== userId) {
+      throw new ForbiddenException('You can only delete your own account');
+    }
+    const user = await this.prisma.user.delete({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        bio: true,
+        profilePhoto: true,
+        coverPhoto: true,
+        createdAt: true,
+      },
+    });
+    const bucket = this.configService.get<string>('MINIO_BUCKET_AVATARS')!;
+    return {
+      ...user,
+      profilePhoto: user.profilePhoto
+        ? this.storageService.getPublicUrl(bucket, user.profilePhoto)
+        : null,
+      coverPhoto: user.coverPhoto
+        ? this.storageService.getPublicUrl(bucket, user.coverPhoto)
+        : null,
+    };
+  }
+
+  async getUserPosts(id: string, userId: string) {
+    if (id !== userId) {
+      throw new ForbiddenException('You can only access your own posts');
+    }
     const posts = await this.prisma.post.findMany({
       where: {
         userId: id,
