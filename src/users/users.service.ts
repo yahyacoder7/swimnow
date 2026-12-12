@@ -162,8 +162,16 @@ export class UsersService {
     const key = `${userId}/${randomUUID()}.${ext}`;
     const buffer = file.buffer;
 
+    // 1. remember the old key before the DB pointer is overwritten
+    const current = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { profilePhoto: true },
+    });
+
+    // 2. upload the new file
     await this.storageService.uploadFile(bucketName!, key, buffer, contentType);
 
+    // 3. point the DB at the new key
     await this.prisma.user.update({
       where: { id: userId },
       data: { profilePhoto: key },
@@ -171,6 +179,13 @@ export class UsersService {
         profilePhoto: true,
       },
     });
+
+    // 4. delete the previous file (never fail the request for this)
+    if (current?.profilePhoto) {
+      await this.storageService
+        .delete(bucketName, current.profilePhoto)
+        .catch(() => undefined);
+    }
 
     const avatar = this.storageService.getPublicUrl(bucketName, key);
     return avatar;
