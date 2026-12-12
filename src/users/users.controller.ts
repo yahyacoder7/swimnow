@@ -20,30 +20,38 @@ import type { AuthedRequest } from '../common/guards/session/session.guard';
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
+  @UseGuards(SessionGuard)
   @Get()
-  findAll() {
-    return this.usersService.findAll();
+  findAll(@Req() req: AuthedRequest) {
+    return this.usersService.findAll(req.user!.id);
   }
 
+  @UseGuards(SessionGuard)
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    console.log('id:', id);
-    return this.usersService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: AuthedRequest) {
+    return this.usersService.findOne(id, req.user!.id);
   }
 
+  @UseGuards(SessionGuard)
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
-    return this.usersService.update(id, updateUserDto);
+  update(
+    @Param('id') id: string,
+    @Body() updateUserDto: UpdateUserDto,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.usersService.update(id, req.user!.id, updateUserDto);
   }
 
+  @UseGuards(SessionGuard)
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.usersService.remove(id);
+  remove(@Param('id') id: string, @Req() req: AuthedRequest) {
+    return this.usersService.remove(id, req.user!.id);
   }
 
+  @UseGuards(SessionGuard)
   @Get(':id/posts')
-  async getUserPosts(@Param('id') id: string) {
-    return await this.usersService.getUserPosts(id);
+  async getUserPosts(@Param('id') id: string, @Req() req: AuthedRequest) {
+    return await this.usersService.getUserPosts(id, req.user!.id);
   }
 
   @UseGuards(SessionGuard)
