@@ -190,4 +190,51 @@ export class UsersService {
     const avatar = this.storageService.getPublicUrl(bucketName, key);
     return avatar;
   }
+
+  async updateCover(userId: string, file: Express.Multer.File) {
+    if (!userId) {
+      throw new UnauthorizedException('User not authenticated');
+    }
+    if (!file) {
+      throw new BadRequestException('cover image is required');
+    }
+    const bucketName = this.configService.get<string>('MINIO_BUCKET_AVATARS');
+    if (!bucketName) {
+      throw new Error(
+        'MINIO_BUCKET_AVATARS is not defined in the environment variables',
+      );
+    }
+    const contentType = file.mimetype;
+    const ext = contentType.split('/')[1];
+    const key = `${userId}/${randomUUID()}.${ext}`;
+    const buffer = file.buffer;
+
+    // 1. remember the old key before the DB pointer is overwritten
+    const current = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { coverPhoto: true },
+    });
+
+    // 2. upload the new file
+    await this.storageService.uploadFile(bucketName, key, buffer, contentType);
+
+    // 3. point the DB at the new key
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { coverPhoto: key },
+      select: {
+        coverPhoto: true,
+      },
+    });
+
+    // 4. delete the previous file (never fail the request for this)
+    if (current?.coverPhoto) {
+      await this.storageService
+        .delete(bucketName, current.coverPhoto)
+        .catch(() => undefined);
+    }
+
+    const cover = this.storageService.getPublicUrl(bucketName, key);
+    return cover;
+  }
 }

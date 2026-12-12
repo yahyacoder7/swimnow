@@ -63,4 +63,14 @@ export class UsersController {
   ) {
     return this.usersService.updateAvatar(req.user!.id, file);
   }
+
+  @UseGuards(SessionGuard)
+  @Patch('me/cover')
+  @UseInterceptors(FileInterceptor('cover', imageUploadOptions))
+  async updateCover(
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.usersService.updateCover(req.user!.id, file);
+  }
 }
