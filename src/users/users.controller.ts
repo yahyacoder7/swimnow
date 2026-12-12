@@ -14,7 +14,7 @@ import { SessionGuard } from '../common/guards/session/session.guard';
 import { UsersService } from './users.service';
 import type { UpdateUserDto } from './dto/update-user.dto';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { memoryStorage } from 'multer';
+import { imageUploadOptions } from '../common/uploads/upload-image.options';
 import type { AuthedRequest } from '../common/guards/session/session.guard';
 @Controller('users')
 export class UsersController {
@@ -56,16 +56,11 @@ export class UsersController {
 
   @UseGuards(SessionGuard)
   @Patch('me/avatar')
-  @UseInterceptors(
-    FileInterceptor('avatar', {
-      storage: memoryStorage(),
-      limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
-    }),
-  )
+  @UseInterceptors(FileInterceptor('avatar', imageUploadOptions))
   async updateAvatar(
     @UploadedFile() file: Express.Multer.File,
     @Req() req: AuthedRequest,
   ) {
-   return this.usersService.updateAvatar(req.user?.id!, file);
+    return this.usersService.updateAvatar(req.user!.id, file);
   }
 }
