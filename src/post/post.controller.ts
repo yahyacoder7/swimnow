@@ -1,6 +1,6 @@
 import { Controller, UseGuards, Req } from '@nestjs/common';
 import { PostService } from './post.service';
-import { Post, Patch, Param, Get, Body, Delete } from '@nestjs/common';
+import { Post, Patch, Param, Get, Body, Delete, UseInterceptors, UploadedFiles } from '@nestjs/common';
 import type { CreatePostDto } from './dto/create-post.dto';
 import { CreatePostDtoSchema } from './dto/create-post.dto';
 import { UpdatePostDtoSchema } from './dto/update-post.dto';
@@ -8,6 +8,8 @@ import type { UpdatePostDto } from './dto/update-post.dto';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe-';
 import { SessionGuard } from '../common/guards/session/session.guard';
 import type { AuthedRequest } from '../common/guards/session/session.guard';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
+import { imageUploadOptions } from '../common/uploads/upload-image.options';
 @Controller('post')
 export class PostController {
   constructor(private readonly postService: PostService) {}
@@ -48,5 +50,28 @@ export class PostController {
   async deletePost(@Param('id') id: string, @Req() req: AuthedRequest) {
     const userId = req.user?.id;
     return await this.postService.deletePost(id, userId!);
+  }
+
+  @UseGuards(SessionGuard)
+  @Post(':id/images')
+  @UseInterceptors(FileFieldsInterceptor([{ name: 'images', maxCount: 10 }], imageUploadOptions))
+  async addImages(
+    @Param('id') id: string,
+    @UploadedFiles() files: { images?: Express.Multer.File[] },
+    @Req() req: AuthedRequest,
+  ) {
+    const userId = req.user?.id;
+    return await this.postService.addImages(id, userId!, files.images || []);
+  }
+
+  @UseGuards(SessionGuard)
+  @Delete(':id/images/:imageId')
+  async deleteImage(
+    @Param('id') id: string,
+    @Param('imageId') imageId: string,
+    @Req() req: AuthedRequest,
+  ) {
+    const userId = req.user?.id;
+    return await this.postService.deleteImage(id, imageId, userId!);
   }
 }

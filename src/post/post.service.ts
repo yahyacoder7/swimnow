@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { ConfigService } from '@nestjs/config';
@@ -143,8 +143,92 @@ const post = await this.prisma.post.findUnique({
       throw new ForbiddenException(`You are not authorized to delete this post`);
     }
 
-    return this.prisma.post.delete({
+    // Get media keys before deleting the post (cascade deletes PostMedia)
+    const media = await this.prisma.postMedia.findMany({
+      where: { postId: id },
+      select: { key: true },
+    });
+
+    await this.prisma.post.delete({
       where: { id },
     });
+
+    // Delete files from MinIO (best-effort)
+    const bucket = this.configService.get<string>('MINIO_BUCKET_MEDIA')!;
+    for (const m of media) {
+      await this.storageService.delete(bucket, m.key).catch(() => undefined);
+    }
+
+    return { deleted: true };
+  }
+
+  async addImages(postId: string, userId: string, files: Express.Multer.File[]) {
+    if (!files || files.length === 0) {
+      throw new BadRequestException('No images provided');
+    }
+
+    const post = await this.prisma.post.findUnique({
+      where: { id: postId },
+      select: { userId: true },
+    });
+
+    if (!post) {
+      throw new NotFoundException('Post not found');
+    }
+    if (post.userId !== userId) {
+      throw new ForbiddenException('You can only add images to your own posts');
+    }
+
+    const bucket = this.configService.get<string>('MINIO_BUCKET_MEDIA')!;
+    const existingCount = await this.prisma.postMedia.count({ where: { postId } });
+
+    const created = [];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const ext = file.mimetype.split('/')[1];
+      const position = existingCount + i;
+      const key = `posts/${postId}/${position}.${ext}`;
+
+      await this.storageService.uploadFile(bucket, key, file.buffer, file.mimetype);
+
+      const media = await this.prisma.postMedia.create({
+        data: { postId, key, position },
+      });
+      created.push({
+        id: media.id,
+        position: media.position,
+        url: this.storageService.getPublicUrl(bucket, media.key),
+      });
+    }
+    return created;
+  }
+
+  async deleteImage(postId: string, imageId: string, userId: string) {
+    const post = await this.prisma.post.findUnique({
+      where: { id: postId },
+      select: { userId: true },
+    });
+
+    if (!post) {
+      throw new NotFoundException('Post not found');
+    }
+    if (post.userId !== userId) {
+      throw new ForbiddenException('You can only delete images from your own posts');
+    }
+
+    const media = await this.prisma.postMedia.findUnique({
+      where: { id: imageId },
+      select: { postId: true, key: true },
+    });
+
+    if (!media || media.postId !== postId) {
+      throw new NotFoundException('Image not found on this post');
+    }
+
+    const bucket = this.configService.get<string>('MINIO_BUCKET_MEDIA')!;
+    await this.storageService.delete(bucket, media.key).catch(() => undefined);
+    await this.prisma.postMedia.delete({ where: { id: imageId } });
+
+    return { deleted: true };
   }
 }
