@@ -31,6 +31,13 @@ export class PostController {
     const userId = req.user?.id;
     return await this.postService.updatePost(id, dto, userId!);
   }
+  @UseGuards(SessionGuard)
+  @Get()
+  async getFeed() {
+    return await this.postService.getFeed();
+  }
+
+  @UseGuards(SessionGuard)
   @Get(':id')
   async getPostById(@Param('id') id: string) {
     return await this.postService.getPostById(id);
