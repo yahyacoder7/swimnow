@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { UnauthorizedException } from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SessionService } from './session.service';
+import { StorageService } from '../storage/storage.service';
+import { ConfigService } from '@nestjs/config';
 import type { UserLoginDto } from './dto/user-login.dto';
 import type { CreateSessionDto } from './dto/create-session.dto';
 import type { CreateUserDto } from '../users/dto/create-user.dto';
@@ -12,6 +14,8 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     sessionService: SessionService,
+    private readonly storageService: StorageService,
+    private readonly configService: ConfigService,
   ) {
     this.sessionService = sessionService;
   }
@@ -66,5 +70,40 @@ export class AuthService {
         createdAt: true,
       },
     });
+  }
+
+  async getMe(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        bio: true,
+        profilePhoto: true,
+        coverPhoto: true,
+        createdAt: true,
+      },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    const bucket = this.configService.get<string>('MINIO_BUCKET_AVATARS')!;
+    return {
+      ...user,
+      profilePhoto: user.profilePhoto
+        ? this.storageService.getPublicUrl(bucket, user.profilePhoto)
+        : null,
+      coverPhoto: user.coverPhoto
+        ? this.storageService.getPublicUrl(bucket, user.coverPhoto)
+        : null,
+    };
+  }
+
+  logout(sid: string) {
+    if (sid) {
+      this.sessionService.destroySession(sid);
+    }
   }
 }
