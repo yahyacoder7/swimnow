@@ -118,6 +118,16 @@ export class UsersService {
       },
     });
     const bucket = this.configService.get<string>('MINIO_BUCKET_AVATARS')!;
+    if (user.profilePhoto) {
+      await this.storageService
+        .delete(bucket, user.profilePhoto)
+        .catch(() => undefined);
+    }
+    if (user.coverPhoto) {
+      await this.storageService
+        .delete(bucket, user.coverPhoto)
+        .catch(() => undefined);
+    }
     return {
       ...user,
       profilePhoto: user.profilePhoto
