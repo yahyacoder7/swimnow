@@ -33,6 +33,7 @@ export class CommentController {
     return await this.commentService.createComment(postId, userId!, dto);
   }
 
+  @UseGuards(SessionGuard)
   @Get('post/:postId/comment')
   async getCommentsByPost(@Param('postId') postId: string) {
     return await this.commentService.getCommentsByPost(postId);
