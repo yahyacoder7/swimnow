@@ -34,4 +34,8 @@ export class SessionService {
     }
     return session.userId
   }
+
+  destroySession(sid: string) {
+    this.session.delete(sid);
+  }
 }
