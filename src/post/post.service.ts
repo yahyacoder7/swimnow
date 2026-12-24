@@ -1,9 +1,16 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { ConfigService } from '@nestjs/config';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
+import { CreateReactionDto } from './dto/reaction.dto';
+
 @Injectable()
 export class PostService {
   constructor(
@@ -19,19 +26,21 @@ export class PostService {
     return post;
   }
 
-  async updatePost(id: string, dto: UpdatePostDto , userId: string) {
-const post = await this.prisma.post.findUnique({
+  async updatePost(id: string, dto: UpdatePostDto, userId: string) {
+    const post = await this.prisma.post.findUnique({
       where: { id },
       select: {
         userId: true,
       },
     });
 
-    if(!post){
+    if (!post) {
       throw new NotFoundException(`Post not found`);
     }
-    if(post.userId !== userId){
-      throw new ForbiddenException(`You are not authorized to update this post`);
+    if (post.userId !== userId) {
+      throw new ForbiddenException(
+        `You are not authorized to update this post`,
+      );
     }
 
     const userPost = await this.prisma.post.update({
@@ -67,7 +76,9 @@ const post = await this.prisma.post.findUnique({
       throw new NotFoundException('Post not found');
     }
 
-    const avatarsBucket = this.configService.get<string>('MINIO_BUCKET_AVATARS')!;
+    const avatarsBucket = this.configService.get<string>(
+      'MINIO_BUCKET_AVATARS',
+    )!;
     const mediaBucket = this.configService.get<string>('MINIO_BUCKET_MEDIA')!;
 
     return {
@@ -75,7 +86,10 @@ const post = await this.prisma.post.findUnique({
       user: {
         ...post.user,
         profilePhoto: post.user.profilePhoto
-          ? this.storageService.getPublicUrl(avatarsBucket, post.user.profilePhoto)
+          ? this.storageService.getPublicUrl(
+              avatarsBucket,
+              post.user.profilePhoto,
+            )
           : null,
       },
       media: post.media.map((item) => ({
@@ -109,7 +123,9 @@ const post = await this.prisma.post.findUnique({
       },
     });
 
-    const avatarsBucket = this.configService.get<string>('MINIO_BUCKET_AVATARS')!;
+    const avatarsBucket = this.configService.get<string>(
+      'MINIO_BUCKET_AVATARS',
+    )!;
     const mediaBucket = this.configService.get<string>('MINIO_BUCKET_MEDIA')!;
 
     return posts.map((post) => ({
@@ -117,7 +133,10 @@ const post = await this.prisma.post.findUnique({
       user: {
         ...post.user,
         profilePhoto: post.user.profilePhoto
-          ? this.storageService.getPublicUrl(avatarsBucket, post.user.profilePhoto)
+          ? this.storageService.getPublicUrl(
+              avatarsBucket,
+              post.user.profilePhoto,
+            )
           : null,
       },
       media: post.media.map((item) => ({
@@ -140,7 +159,9 @@ const post = await this.prisma.post.findUnique({
       throw new NotFoundException(`Post not found`);
     }
     if (post.userId !== userId) {
-      throw new ForbiddenException(`You are not authorized to delete this post`);
+      throw new ForbiddenException(
+        `You are not authorized to delete this post`,
+      );
     }
 
     // Get media keys before deleting the post (cascade deletes PostMedia)
@@ -162,7 +183,11 @@ const post = await this.prisma.post.findUnique({
     return { deleted: true };
   }
 
-  async addImages(postId: string, userId: string, files: Express.Multer.File[]) {
+  async addImages(
+    postId: string,
+    userId: string,
+    files: Express.Multer.File[],
+  ) {
     if (!files || files.length === 0) {
       throw new BadRequestException('No images provided');
     }
@@ -180,7 +205,9 @@ const post = await this.prisma.post.findUnique({
     }
 
     const bucket = this.configService.get<string>('MINIO_BUCKET_MEDIA')!;
-    const existingCount = await this.prisma.postMedia.count({ where: { postId } });
+    const existingCount = await this.prisma.postMedia.count({
+      where: { postId },
+    });
 
     const created = [];
     for (let i = 0; i < files.length; i++) {
@@ -189,7 +216,12 @@ const post = await this.prisma.post.findUnique({
       const position = existingCount + i;
       const key = `posts/${postId}/${position}.${ext}`;
 
-      await this.storageService.uploadFile(bucket, key, file.buffer, file.mimetype);
+      await this.storageService.uploadFile(
+        bucket,
+        key,
+        file.buffer,
+        file.mimetype,
+      );
 
       const media = await this.prisma.postMedia.create({
         data: { postId, key, position },
@@ -213,7 +245,9 @@ const post = await this.prisma.post.findUnique({
       throw new NotFoundException('Post not found');
     }
     if (post.userId !== userId) {
-      throw new ForbiddenException('You can only delete images from your own posts');
+      throw new ForbiddenException(
+        'You can only delete images from your own posts',
+      );
     }
 
     const media = await this.prisma.postMedia.findUnique({
@@ -230,5 +264,67 @@ const post = await this.prisma.post.findUnique({
     await this.prisma.postMedia.delete({ where: { id: imageId } });
 
     return { deleted: true };
+  }
+
+  async addReaction(postId: string, dto: CreateReactionDto, userId: string) {
+    const post = await this.prisma.post.findUnique({
+      where: { id: postId },
+      select: { id: true },
+    });
+
+    if (!post) {
+      throw new NotFoundException('Post not found');
+    }
+
+    const reaction = dto.reaction;
+    if (reaction !== 'LIKE' && reaction !== 'DISLIKE') {
+      throw new BadRequestException('Invalid reaction type');
+    }
+
+    const existingReaction = await this.prisma.postReaction.findUnique({
+      where: { postId_userId: { postId, userId } },
+    });
+    // If there is no existing reaction, create a new one
+    if (!existingReaction) {
+      await this.prisma.postReaction.create({
+        data: { postId, userId, reaction },
+      });
+      // If there is an existing reaction, update it to the new reaction
+    } else {
+      // If the existing reaction is the same as the new one, remove it (toggle off)
+      if (existingReaction.reaction === reaction) {
+        await this.prisma.postReaction.delete({
+          where: { postId_userId: { postId, userId } },
+        });
+      }
+      // If the existing reaction is different, update it to the new reaction
+      else {
+        await this.prisma.postReaction.update({
+          where: { postId_userId: { postId, userId } },
+          data: { reaction },
+        });
+      }
+    }
+    
+    const counts = await this.prisma.postReaction.groupBy({
+      by: ['reaction'],
+      where: { postId },
+      _count: { reaction: true },
+    });
+    
+    //  count the number of likes and dislikes for the post
+    const likeCount =
+    counts.find((c) => c.reaction === 'LIKE')?._count.reaction || 0;
+    
+    const dislikeCount =
+    counts.find((c) => c.reaction === 'DISLIKE')?._count.reaction || 0;
+    
+    
+    const result = {
+      reaction: existingReaction?.reaction === reaction ? null : reaction,
+      likeCount,
+      dislikeCount,
+    };
+    return result;
   }
 }
