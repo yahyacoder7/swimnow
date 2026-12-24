@@ -68,10 +68,10 @@ services:
   # MinIO — S3-compatible object storage (profile photos, covers, post media)
   # ---------------------------------------------------------------------------
   minio:
-    # quay.io is MinIO's canonical registry. (The Docker Hub "minio/minio"
-    # repository is archived; quay.io/minio/minio is the kept-up-to-date one.)
-    # Pin a "RELEASE.xxxx" tag once you choose one for reproducibility.
-    image: quay.io/minio/minio:latest
+    # pgsty/minio is a maintained MinIO-compatible drop-in (MinIO upstream image
+    # is no longer published to Docker Hub; quay.io pulls were failing on this PC).
+    # Keeps the same S3 API / data format as MinIO, so existing volumes work.
+    image: pgsty/minio:latest
     container_name: swimnow-minio
     restart: unless-stopped
 
