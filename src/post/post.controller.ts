@@ -1,6 +1,15 @@
 import { Controller, UseGuards, Req } from '@nestjs/common';
 import { PostService } from './post.service';
-import { Post, Patch, Param, Get, Body, Delete, UseInterceptors, UploadedFiles } from '@nestjs/common';
+import {
+  Post,
+  Patch,
+  Param,
+  Get,
+  Body,
+  Delete,
+  UseInterceptors,
+  UploadedFiles,
+} from '@nestjs/common';
 import type { CreatePostDto } from './dto/create-post.dto';
 import { CreatePostDtoSchema } from './dto/create-post.dto';
 import { UpdatePostDtoSchema } from './dto/update-post.dto';
@@ -10,6 +19,8 @@ import { SessionGuard } from '../common/guards/session/session.guard';
 import type { AuthedRequest } from '../common/guards/session/session.guard';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { imageUploadOptions } from '../common/uploads/upload-image.options';
+import { CreateReactionDtoSchema } from './dto/reaction.dto';
+import type { CreateReactionDto } from './dto/reaction.dto';
 @Controller('post')
 export class PostController {
   constructor(private readonly postService: PostService) {}
@@ -19,7 +30,7 @@ export class PostController {
     @Req() req: AuthedRequest,
     @Body(new ZodValidationPipe(CreatePostDtoSchema)) dto: CreatePostDto,
   ) {
-    const userId= req.user?.id;
+    const userId = req.user?.id;
     return await this.postService.createPost(dto, userId!);
   }
 
@@ -28,7 +39,7 @@ export class PostController {
   async updatePost(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(UpdatePostDtoSchema)) dto: UpdatePostDto,
-    @Req() req: AuthedRequest
+    @Req() req: AuthedRequest,
   ) {
     const userId = req.user?.id;
     return await this.postService.updatePost(id, dto, userId!);
@@ -54,7 +65,12 @@ export class PostController {
 
   @UseGuards(SessionGuard)
   @Post(':id/images')
-  @UseInterceptors(FileFieldsInterceptor([{ name: 'images', maxCount: 10 }], imageUploadOptions))
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [{ name: 'images', maxCount: 10 }],
+      imageUploadOptions,
+    ),
+  )
   async addImages(
     @Param('id') id: string,
     @UploadedFiles() files: { images?: Express.Multer.File[] },
@@ -73,5 +89,16 @@ export class PostController {
   ) {
     const userId = req.user?.id;
     return await this.postService.deleteImage(id, imageId, userId!);
+  }
+
+  @UseGuards(SessionGuard)
+  @Post(':id/reactions')
+  async addReaction(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(CreateReactionDtoSchema)) dto: CreateReactionDto ,
+    @Req() req: AuthedRequest,
+  ) {
+    const userId = req.user?.id;
+    return await this.postService.addReaction(id, dto, userId!);
   }
 }
