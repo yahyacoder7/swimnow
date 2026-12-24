@@ -17,6 +17,8 @@ import type { UpdateCommentDto } from './dto/update-comment.dto';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe-';
 import { SessionGuard } from '../common/guards/session/session.guard';
 import type { AuthedRequest } from '../common/guards/session/session.guard';
+import { CreateReactionDtoSchema } from './dto/reaction.dto';
+import type { CreateReactionDto } from './dto/reaction.dto';
 
 @Controller()
 export class CommentController {
@@ -55,5 +57,16 @@ export class CommentController {
   async deleteComment(@Param('id') id: string, @Req() req: AuthedRequest) {
     const userId = req.user?.id;
     return await this.commentService.deleteComment(id, userId!);
+  }
+
+  @UseGuards(SessionGuard)
+  @Post('comment/:id/reactions')
+  async addReaction(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(CreateReactionDtoSchema)) dto: CreateReactionDto,
+    @Req() req: AuthedRequest,
+  ) {
+    const userId = req.user?.id;
+    return await this.commentService.addReaction(id, dto, userId!);
   }
 }
