@@ -4,6 +4,7 @@ import { StorageService } from '../storage/storage.service';
 import { ConfigService } from '@nestjs/config';
 import { CreateCommentDto } from './dto/create-comment.dto';
 import { UpdateCommentDto } from './dto/update-comment.dto';
+import { CreateReactionDto } from './dto/reaction.dto';
 
 @Injectable()
 export class CommentService {
@@ -125,5 +126,64 @@ export class CommentService {
       where: { id },
     });
     return userComment;
+  }
+
+  async addReaction(commentId: string, dto: CreateReactionDto, userId: string) {
+    const comment = await this.prisma.comment.findUnique({
+      where: { id: commentId },
+      select: { id: true },
+    });
+
+    if (!comment) {
+      throw new NotFoundException('Comment not found');
+    }
+
+    const reaction = dto.reaction;
+
+    const existingReaction = await this.prisma.commentReaction.findUnique({
+      where: { commentId_userId: { commentId, userId } },
+    });
+
+    // If there is no existing reaction, create a new one
+    if (!existingReaction) {
+      await this.prisma.commentReaction.create({
+        data: { commentId, userId, reaction },
+      });
+      // If there is an existing reaction, update it to the new reaction
+    } else {
+      // If the existing reaction is the same as the new one, remove it (toggle off)
+      if (existingReaction.reaction === reaction) {
+        await this.prisma.commentReaction.delete({
+          where: { commentId_userId: { commentId, userId } },
+        });
+      }
+      // If the existing reaction is different, update it to the new reaction
+      else {
+        await this.prisma.commentReaction.update({
+          where: { commentId_userId: { commentId, userId } },
+          data: { reaction },
+        });
+      }
+    }
+
+    const counts = await this.prisma.commentReaction.groupBy({
+      by: ['reaction'],
+      where: { commentId },
+      _count: { reaction: true },
+    });
+
+    // count the number of likes and dislikes for the comment
+    const likeCount =
+      counts.find((c) => c.reaction === 'LIKE')?._count.reaction ?? 0;
+
+    const dislikeCount =
+      counts.find((c) => c.reaction === 'DISLIKE')?._count.reaction ?? 0;
+
+    const result = {
+      reaction: existingReaction?.reaction === reaction ? null : reaction,
+      likeCount,
+      dislikeCount,
+    };
+    return result;
   }
 }
