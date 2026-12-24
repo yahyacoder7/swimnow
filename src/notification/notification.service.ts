@@ -6,7 +6,7 @@ import { NotificationType } from '../generated/prisma/enums';
 export class NotificationService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async notifyUser(userId: string, type: NotificationType, targetId: string) {
+  async notifyUser(receiverId: string, type: NotificationType, targetId: string) {
     const target = {
       FRIEND_REQUEST: { friendshipId: targetId },
       FRIEND_ACCEPTED: { friendshipId: targetId },
@@ -20,7 +20,7 @@ export class NotificationService {
 
     return this.prisma.notification.create({
       data: {
-        userId,
+        userId: receiverId,
         type,
         ...target,
       },
