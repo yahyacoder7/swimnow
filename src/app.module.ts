@@ -8,6 +8,7 @@ import { PostModule } from './post/post.module';
 import { AuthModule } from './auth/auth.module';
 import { CommentModule } from './comment/comment.module';
 import { StorageModule } from './storage/storage.module';
+import { NotificationModule } from './notification/notification.module';
 @Module({
   imports: [
     // Loads .env into process.env and makes ConfigService injectable everywhere.
@@ -18,6 +19,7 @@ import { StorageModule } from './storage/storage.module';
     AuthModule,
     CommentModule,
     StorageModule,
+    NotificationModule,
   ],
   controllers: [AppController],
   providers: [AppService],
