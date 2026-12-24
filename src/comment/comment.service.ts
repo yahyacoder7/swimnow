@@ -5,6 +5,8 @@ import { ConfigService } from '@nestjs/config';
 import { CreateCommentDto } from './dto/create-comment.dto';
 import { UpdateCommentDto } from './dto/update-comment.dto';
 import { CreateReactionDto } from './dto/reaction.dto';
+import { NotificationService } from '../notification/notification.service';
+import { NotificationType } from '../generated/prisma/enums';
 
 @Injectable()
 export class CommentService {
@@ -12,12 +14,13 @@ export class CommentService {
     private prisma: PrismaService,
     private readonly storageService: StorageService,
     private readonly configService: ConfigService,
+    private readonly notificationService: NotificationService,
   ) {}
 
   async createComment(postId: string, userId: string, dto: CreateCommentDto) {
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
-      select: { id: true },
+      select: { id: true, userId: true },
     });
     if (!post) {
       throw new NotFoundException('Post not found');
@@ -40,6 +43,14 @@ export class CommentService {
         },
       },
     });
+
+    if (post.userId !== userId) {
+      await this.notificationService.notifyUser(
+        post.userId,
+        NotificationType.POST_COMMENT,
+        post.id,
+      );
+    }
 
     const bucket = this.configService.get<string>('MINIO_BUCKET_AVATARS')!;
     return {
@@ -131,7 +142,7 @@ export class CommentService {
   async addReaction(commentId: string, dto: CreateReactionDto, userId: string) {
     const comment = await this.prisma.comment.findUnique({
       where: { id: commentId },
-      select: { id: true },
+      select: { id: true, userId: true },
     });
 
     if (!comment) {
@@ -139,6 +150,10 @@ export class CommentService {
     }
 
     const reaction = dto.reaction;
+    const type =
+      reaction === 'LIKE'
+        ? NotificationType.COMMENT_LIKE
+        : NotificationType.COMMENT_DISLIKE;
 
     const existingReaction = await this.prisma.commentReaction.findUnique({
       where: { commentId_userId: { commentId, userId } },
@@ -149,6 +164,13 @@ export class CommentService {
       await this.prisma.commentReaction.create({
         data: { commentId, userId, reaction },
       });
+      if (comment.userId !== userId) {
+        await this.notificationService.notifyUser(
+          comment.userId,
+          type,
+          comment.id,
+        );
+      }
       // If there is an existing reaction, update it to the new reaction
     } else {
       // If the existing reaction is the same as the new one, remove it (toggle off)
@@ -163,6 +185,13 @@ export class CommentService {
           where: { commentId_userId: { commentId, userId } },
           data: { reaction },
         });
+        if (comment.userId !== userId) {
+          await this.notificationService.notifyUser(
+            comment.userId,
+            type,
+            comment.id,
+          );
+        }
       }
     }
 
