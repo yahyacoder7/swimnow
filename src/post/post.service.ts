@@ -10,6 +10,8 @@ import { ConfigService } from '@nestjs/config';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { CreateReactionDto } from './dto/reaction.dto';
+import { NotificationService } from '../notification/notification.service';
+import { NotificationType } from '../generated/prisma/enums';
 
 @Injectable()
 export class PostService {
@@ -17,6 +19,7 @@ export class PostService {
     private prisma: PrismaService,
     private readonly storageService: StorageService,
     private readonly configService: ConfigService,
+    private readonly notificationService: NotificationService,
   ) {}
 
   async createPost(dto: CreatePostDto, userId: string) {
@@ -269,7 +272,7 @@ export class PostService {
   async addReaction(postId: string, dto: CreateReactionDto, userId: string) {
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
-      select: { id: true },
+      select: { id: true, userId: true },
     });
 
     if (!post) {
@@ -277,6 +280,11 @@ export class PostService {
     }
 
     const reaction = dto.reaction;
+    const type =
+      reaction === 'LIKE'
+        ? NotificationType.POST_LIKE
+        : NotificationType.POST_DISLIKE;
+
     if (reaction !== 'LIKE' && reaction !== 'DISLIKE') {
       throw new BadRequestException('Invalid reaction type');
     }
@@ -289,6 +297,10 @@ export class PostService {
       await this.prisma.postReaction.create({
         data: { postId, userId, reaction },
       });
+      if (post.userId !== userId) {
+        await this.notificationService.notifyUser(post.userId, type, post.id);
+      }
+
       // If there is an existing reaction, update it to the new reaction
     } else {
       // If the existing reaction is the same as the new one, remove it (toggle off)
@@ -303,23 +315,26 @@ export class PostService {
           where: { postId_userId: { postId, userId } },
           data: { reaction },
         });
+
+       if (post.userId !== userId) {
+        await this.notificationService.notifyUser(post.userId, type, post.id);
+      }
       }
     }
-    
+
     const counts = await this.prisma.postReaction.groupBy({
       by: ['reaction'],
       where: { postId },
       _count: { reaction: true },
     });
-    
+
     //  count the number of likes and dislikes for the post
     const likeCount =
-    counts.find((c) => c.reaction === 'LIKE')?._count.reaction || 0;
-    
+      counts.find((c) => c.reaction === 'LIKE')?._count.reaction || 0;
+
     const dislikeCount =
-    counts.find((c) => c.reaction === 'DISLIKE')?._count.reaction || 0;
-    
-    
+      counts.find((c) => c.reaction === 'DISLIKE')?._count.reaction || 0;
+
     const result = {
       reaction: existingReaction?.reaction === reaction ? null : reaction,
       likeCount,
