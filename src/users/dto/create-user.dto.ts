@@ -7,12 +7,9 @@ export const CreateUserDtoSchema = z.object({
     password: z.string().min(6, { message: 'Password must be at least 6 characters long' }),
     bio: z.string().optional(),
 
-
-
     /** Profile photo URL 
     profilePhoto: z.string().optional(), */
     /** Cover photo URL 
-    coverPhoto: z.string().optional(),  */
-})
+    coverPhoto: z.string().optional(),  */})
 
 export type CreateUserDto = z.infer<typeof CreateUserDtoSchema>;
