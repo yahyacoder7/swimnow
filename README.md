@@ -39,15 +39,17 @@ REST API for a social network: users, friendships, posts, comments, reactions, p
 ### Prerequisites
  
 - Node.js 24 LTS (24.9 or later). The application also runs on 22.12+, but Jest cannot load NestJS 12 packages there.
-- pnpm
+- pnpm or npm
 - Docker with Docker Compose
  
 ### Installation
  
 1. Install dependencies:
- 
+
    ```bash
    pnpm install
+   # or
+   npm install
    ```
  
 2. Create the environment file:
@@ -65,24 +67,32 @@ REST API for a social network: users, friendships, posts, comments, reactions, p
    ```
  
 4. Generate the Prisma Client and apply migrations:
- 
+
    ```bash
    pnpm exec prisma generate
    pnpm exec prisma migrate deploy
+   # or
+   npx prisma generate
+   npx prisma migrate deploy
    ```
 5. Start the development server:
- 
+
    ```bash
    pnpm start:dev
+   # or
+   npm run start:dev
    ```
  
 The API is served at `http://localhost:3000/api/v1`.
  
 ### Production (don't have Nestjs ?)
- 
+
 ```bash
 pnpm build
 pnpm start:prod
+# or
+npm run build
+npm run start:prod
 ```
  
 ## API Documentation
@@ -120,7 +130,7 @@ To try protected endpoints in Swagger UI, log in through `POST /auth/login` firs
  
 ## Scripts
  
-Run with `pnpm <script>`.
+Run with `pnpm <script>` or `npm run <script>`.
  
 | Script       | Description                      |
 | ------------ | -------------------------------- |
