@@ -1,7 +1,7 @@
 # SwimNow — Project Map
 
 > Persistent quick-reference for future sessions. Read this file first to avoid re-scanning the whole codebase.
-> Last verified: 2026-12-24 (live WSL Docker DB + MinIO inspected; NestJS app not running at that time).
+> Last verified: 2026-12-25 (all feature areas implemented, `pnpm lint`/`pnpm build` pass, live smoke tests passed for reactions/notifications/friendships/messaging).
 
 ## 1. Stack & runtime
 
@@ -14,8 +14,9 @@
 | Validation | Zod 4 via `new ZodValidationPipe(Schema)` per `@Body()`; no global `ValidationPipe`, no class-validator |
 | Auth | Cookie `sid` + in-memory `Map` sessions (lost on server restart), bcrypt 6 |
 | Config | `ConfigModule.forRoot({ isGlobal: true })` loading `.env` |
-| Global prefix | `/api/v1` (`src/main.ts`); `cookieParser()` and global `PrismaExceptionFilter` only — **no CORS, no Swagger, no global guard** |
+| Global prefix | `/api/v1` (`src/main.ts`); `cookieParser()` + Swagger setup (`src/docs/swagger.setup.ts`) + global `PrismaExceptionFilter` only — **no CORS, no global guard** |
 | Listen port | `3000` → `http://localhost:3000/api/v1` |
+| Swagger docs | UI at `http://localhost:3000/api/docs`; OpenAPI 3 JSON at `http://localhost:3000/api/docs-json`; `sid` cookie security applied globally (public routes register/login/health explicitly exempt) |
 
 ### Commands
 ```bash
@@ -30,17 +31,18 @@ Docker (WSL Ubuntu user `yahya`): `docker compose up -d`, `docker compose ps`, `
 Lazydocker for these containers runs inside WSL: `wsl -u yahya -e bash -lc "~/.local/bin/lazydocker"` (Windows lazydocker sees Windows Docker, which is not installed).
 
 ### Last verified live state
-- Postgres healthy; all 3 migrations applied (`_prisma_migrations` = 3).
-- Row counts: `users` 11, `posts` 8, `post_media` 2, `comments` 1; `post_reactions`, `comment_reactions`, `friendships`, `conversations`, `conversation_participants`, `messages`, `notifications` all **0**.
+- Postgres healthy; all 3 migrations applied (`_prisma_migrations` = 3); schema unchanged throughout feature work.
+- Smoke-test users were cleaned up; `messages` / `notifications` / `friendships` / reactions all **0** (1 leftover empty conversation row from an earlier test).
 - MinIO `/minio/health/live` → 200; buckets `media`, `avatars` from `.env`.
-- NestJS app was **not running**; smoke tests must start it first.
+- `pnpm start:prod` (`node dist/main`) running on port 3000 during final smoke tests (in-memory `sid` sessions invalidate on restart).
+- Swagger UI at `/api/docs` (OpenAPI JSON at `/api/docs-json`) verified: all 40 operations across 32 paths documented, cookie `sid` security applied, `node scripts/check-swagger.mjs` passes. Live smoke tests passed for auth (register/login/logout/cookie), users, posts (CRUD/feed/reactions toggle), comments (CRUD/reactions), avatar upload, notifications, friendships (send/respond/delete), and conversations (find-or-create/send/cursor-pagination/mark-read/unread counts).
 
 ## 2. File / module map
 
 ```
 src/
   main.ts                       # setGlobalPrefix('api/v1'), cookieParser(), PrismaExceptionFilter, listen(3000)
-  app.module.ts                 # ConfigModule + PrismaModule + Users/Post/Auth/Comment/Storage modules
+  app.module.ts                 # ConfigModule + PrismaModule + all 10 feature modules
   app.controller.ts|service.ts  # GET /api/v1/ -> 'Hello World!'
   prisma/                       # @Global() PrismaModule + PrismaService (PrismaPg adapter, $connect in onModuleInit)
   common/
@@ -50,9 +52,12 @@ src/
     uploads/upload-image.options.ts         # imageUploadOptions: 5MB, image/* only, memory storage
   auth/                         # auth.module.ts, auth.controller.ts, auth.service.ts, session.service.ts, dto/
   users/                        # users.module.ts, users.controller.ts, users.service.ts, dto/
-  post/                         # post.module.ts, post.controller.ts, post.service.ts, dto/
-  comment/                      # comment.module.ts, comment.controller.ts, comment.service.ts, dto/
+  post/                         # post.module.ts, post.controller.ts, post.service.ts, dto/ (includes reaction.dto.ts)
+  comment/                      # comment.module.ts, comment.controller.ts, comment.service.ts, dto/ (includes reaction.dto.ts)
   storage/                      # storage.module.ts, storage.service.ts, storage.controller.ts (empty stub)
+  notification/                 # notification.module.ts, notification.controller.ts, notification.service.ts
+  friendship/                   # friendship.module.ts, friendship.controller.ts, friendship.service.ts, dto/respond-friendship.dto.ts
+  conversation/                 # conversation.module.ts, conversation.controller.ts, conversation.service.ts, dto/
 prisma/
   schema.prisma, prisma7.config.ts, migrations/ (3 applied migrations)
 docs/                           # design/bug notes + this PROJECT_MAP.md
@@ -80,10 +85,36 @@ docs/                           # design/bug notes + this PROJECT_MAP.md
 - `GET /post/:id` — same includes/hydration
 - `POST /post/:id/images` — `FileFieldsInterceptor([{ name: 'images', maxCount: 10 }], imageUploadOptions)` → `media` bucket keys `posts/<postId>/<position>.<ext>`
 - `DELETE /post/:id/images/:imageId` — post ownership check + best-effort MinIO delete
+- `POST /post/:id/reactions` — body `{ reaction: 'LIKE' | 'DISLIKE' }` (Zod `z.enum(ReactionType)`); single toggle endpoint (none → create, same → delete, different → update); returns `{ reaction, likeCount, dislikeCount }`; emits `POST_LIKE` / `POST_DISLIKE` to post owner (skip self)
 
 **Comment** (`@Controller()` — root-level paths)
-- `POST /post/:postId/comment`, `GET /post/:postId/comment` — currently selects post `{ id: true }` and does **not** emit notifications
+- `POST /post/:postId/comment`, `GET /post/:postId/comment` — emits `POST_COMMENT` to post owner on create (skip self)
 - `PATCH /comment/:id`, `DELETE /comment/:id` — ownership checked
+- `POST /comment/:id/reactions` — same toggle/counts pattern as post reactions; emits `COMMENT_LIKE` / `COMMENT_DISLIKE` to comment owner (skip self)
+
+**Notification** (`@Controller('notification')`, `src/notification/notification.controller.ts`)
+- `GET /notification?limit=50` — own notifications, newest first
+- `GET /notification/unread-count` — `{ count }`
+- `PATCH /notification/:id/read` — mark one read (scoped by `userId` → 404 if not mine)
+- `PATCH /notification/read-all` — `{ count }`
+- `DELETE /notification/:id` — delete one (scoped by `userId` → 404 if not mine)
+- Helper `notificationService.notifyUser(receiverId, type, targetId)` maps `type → FK`; skips self-notifications
+
+**Friendship** (`@Controller('friendships')`, `src/friendship/friendship.controller.ts`)
+- `POST /friendships/requests/:receiverId` — send; 400 self, 404 unknown user, 409 pending/already friends; reuses `REJECTED` row (flip to `PENDING`, swap sender/receiver); emits `FRIEND_REQUEST`
+- `POST /friendships/:id/respond` — body `{ action: 'ACCEPT' | 'REJECT' }`; single endpoint (same style as reactions); 404 missing, 403 caller ≠ `receiverId`, 409 not `PENDING`; `ACCEPT` emits `FRIEND_ACCEPTED` to original sender, `REJECT` sets `REJECTED` (no notification)
+- `GET /friendships/requests` — incoming `PENDING`, with sender public profile (avatar URL hydrated)
+- `GET /friendships` — `ACCEPTED` friends, with `otherUser` public profile
+- `DELETE /friendships/:id` — unfriend / cancel pending; 404 missing, 403 non-participant; returns `{ deleted: true }`
+
+**Conversation / Message** (`@Controller('conversations')`, `src/conversation/conversation.controller.ts`)
+- **Friends-only:** `ACCEPTED` friendship required to start a chat (`403` otherwise); no self-chat (`400`); unknown user `404`; find-or-create returns the same conversation on repeat calls
+- `POST /conversations/:userId` — find-or-create 1-on-1 with `otherUser` public profile
+- `GET /conversations` — own chats sorted by `lastMessageAt desc` (nulls last), includes `otherUser`, `lastMessage`, `unreadCount` (messages from other user with `createdAt > my lastReadAt`)
+- `POST /conversations/:id/messages` — body `{ content: string.trim().min(1) }`; creates message + updates `lastMessageAt` in `$transaction`; emits `NEW_MESSAGE` to the other participant (`messageId` target)
+- `GET /conversations/:id/messages?take=50&cursor=<id>` — cursor pagination (`take` 1..100, Zod-validated), returns `{ items, hasMore }` in chronological order
+- `PATCH /conversations/:id/read` — sets own `lastReadAt = now`, returns `{ lastReadAt }`
+- Every route calls `getMyParticipant(conversationId, me)` → `404` (not 403) for non-participants so chat existence isn't leaked
 
 **App** — `GET /api/v1/` → `'Hello World!'`
 
@@ -123,7 +154,7 @@ Key DB facts:
 ## 5. Known bugs / gotchas
 
 - **Bug 4 (open):** email uniqueness is case-sensitive (`A@x.com` vs `a@x.com`); no email normalization. Use identical casing in smoke tests.
-- **Bug 2 (DB done, service pending):** self-friendship blocked by DB CHECK (service should return clean 400); self-messaging is structurally impossible only if `POST /conversations` enforces 2 distinct participants.
+- **Bug 2 (resolved):** self-friendship returns clean 400 in `FriendshipService`; `POST /conversations/:userId` also rejects self with 400.
 - **Bug 8 (optional):** no notification dedupe (like → unlike → like creates multiple rows).
 - `SessionGuard` reads `req.cookies['sid']` without `?.` — fails in Jest test modules without `cookieParser()`.
 - No CORS in `main.ts` — a browser frontend on another origin needs `app.enableCors({ credentials: true, origin: ... })`.
@@ -132,17 +163,21 @@ Key DB facts:
 - Unused files: `src/auth/dto/user-signup.dto.ts`, `create-session.dto.ts` schema, `src/users/entities/user.entity.ts`, `src/storage/storage.controller.ts`.
 - `.env.example` missing `MINIO_PUBLIC_URL` (required by `StorageService`).
 
-## 6. Feature status & roadmap (next work)
+## 6. Feature status & roadmap
 
-**Done:** Users, Auth (cookie sessions), Posts (+ multi-image), Comments, Storage/MinIO, DB schema + 3 migrations, Docker environment (Postgres + MinIO healthy).
+**Done (all 5 backend areas):**
+- Users, Auth (cookie sessions), Posts (+ multi-image), Comments, Storage/MinIO, DB schema + 3 migrations, Docker environment (Postgres + MinIO healthy).
+- `docs/PROJECT_MAP.md` — this file.
+- Post & comment reactions (single toggle endpoint each, counts, typed notifications).
+- Notifications (5 routes + `notifyUser(receiverId, type, targetId)` helper; all 8 `NotificationType` values have emitters).
+- Friendships (send/respond/list incoming/list friends/delete; `REJECTED` row reuse; typed notifications).
+- Conversation & messaging (5 routes; friends-only; unread counts; cursor pagination; `NEW_MESSAGE`).
+- All modules registered in `src/app.module.ts`; `AuthModule` + `SessionGuard` + `NotificationModule` + `StorageModule` imported where needed.
 
-**Remaining (planned, NOT implemented yet):**
-1. `docs/PROJECT_MAP.md` — this file.
-2. `src/notifications/` — typed `createNotification(actorId, recipientId, type, targetId)` with strict `NotificationType → FK` map (`FRIEND_REQUEST`/`FRIEND_ACCEPTED` → `friendshipId`, `NEW_MESSAGE` → `messageId`, `POST_LIKE`/`POST_DISLIKE`/`POST_COMMENT` → `postId`, `COMMENT_LIKE`/`COMMENT_DISLIKE` → `commentId`), skip self; routes `GET /notifications?limit=50`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all`.
-3. `src/reaction/` — `POST/DELETE /post/:postId/reactions`, `POST/DELETE /comment/:commentId/reactions`, body `{ reaction: 'LIKE' | 'DISLIKE' }`; POST = upsert (notify only on new/changed), DELETE = remove; return `likeCount`/`dislikeCount`. Also wire `POST_COMMENT` into `CommentService.createComment` (select `post.userId`).
-4. `src/friendship/` — `POST /friendships/requests/:receiverId`, `GET /friendships/requests`, `GET /friendships/requests/sent`, `GET /friendships`, `POST /friendships/:id/accept`, `POST /friendships/:id/reject`, `DELETE /friendships/:id`. **Locked decision:** on reject keep `status=REJECTED` on the existing row; on any later new request between the pair, **reuse that row** (`status=PENDING`, new sender/receiver) so the unique pair index never blocks re-requests.
-5. `src/conversation/` — `POST /conversations/:userId` find-or-create (exactly 2 distinct users; **no friendship required**), `GET /conversations` sorted by `lastMessageAt desc` with `otherUser`, `lastMessage`, `unreadCount` (`createdAt > lastReadAt` and `senderId !== me`), `GET /conversations/:id`, `POST /conversations/:id/messages` (message + `lastMessageAt` + `NEW_MESSAGE` in one `$transaction`), `GET /conversations/:id/messages?take=50&cursor=<id>`, `PATCH /conversations/:id/read`. Always verify caller is a `ConversationParticipant` (else 404).
-6. Register all new modules in `src/app.module.ts`; import `AuthModule` + provide `SessionGuard` in each; import `NotificationsModule` where notifications are emitted.
-7. Validate: `pnpm lint`, `pnpm build`, start app on 3000, curl smoke test (register A+B → login A+B with `-c cookieA.txt`/`-c cookieB.txt` → friend request/reject/accept → post + reaction + comment → notifications → conversation + message + read). All URLs under `/api/v1`.
+**Optional future enhancements (not required for basic backend):**
+- `GET /friendships/requests/sent` (outgoing pending) and `GET /conversations/:id` (single chat detail).
+- Notification dedupe (like → unlike → like currently creates multiple rows; Bug 8).
+- CORS in `main.ts`, email normalization (Bug 4), hydration of `users.service.ts` `getUserPosts`.
+- REST polling on frontend for notifications/messages (no WebSockets/SSE by design).
 
-**Design constraints agreed with user:** REST only (no WebSockets/SSE), keep Prisma schema unchanged, all 5 feature areas in the first implementation pass.
+**Design constraints agreed with user:** REST only (no WebSockets/SSE), keep Prisma schema unchanged, single-endpoint action pattern with body `{ reaction }` / `{ action }`, friends-only private chat, readable code with JSDoc/comments for complex logic.
