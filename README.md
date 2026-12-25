@@ -1,124 +1,347 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# SwimNow — Social Network Backend API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+REST API for a social network with users, posts, comments, reactions, friendships, private messaging, notifications, and photo uploads (MinIO). Built with **NestJS 12**, **Prisma 7**, **PostgreSQL 18**, and **MinIO**.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+**No WebSockets/SSE** — REST polling only.
 
-## Description
+---
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## 📋 Table of Contents
 
-## Project setup
+1. [Tech Stack](#tech-stack)
+2. [Prerequisites](#prerequisites)
+3. [Quick Start (Exact Order)](#quick-start-exact-order)
+4. [Environment Variables](#environment-variables)
+5. [Authentication (Cookie `sid`)](#authentication-cookie-sid)
+6. [API Documentation (Swagger)](#api-documentation-swagger)
+7. [API Endpoints Overview](#api-endpoints-overview)
+8. [Important Rules](#important-rules)
+9. [Frontend Integration Notes](#frontend-integration-notes)
+10. [Commands](#commands)
 
-```bash
-$ pnpm install
-```
+---
 
-## Compile and run the project
+## 🛠 Tech Stack
 
-```bash
-# development
-$ pnpm run start
+| Layer | Technology |
+|-------|-----------|
+| Framework | NestJS 12 (TypeScript 6) |
+| ORM | Prisma 7 (PostgreSQL) |
+| Database | PostgreSQL 18 (Docker) |
+| Object Storage | MinIO (Docker) — profile photos, covers, post media |
+| Validation | Zod 4 |
+| Sessions | In-memory `Map` (7-day TTL, lost on server restart) |
+| Auth | httpOnly `sid` cookie (`sameSite=lax`, 7 days) |
+| Docs | Swagger/OpenAPI 3.0 |
 
-# watch mode
-$ pnpm run start:dev
+---
 
-# production mode
-$ pnpm run start:prod
-```
+## 📦 Prerequisites
 
-## Run tests
+- **Node.js** v22 LTS or v24 (Prisma 7 requires `^20.19 \|\| ^22.12 \|\| >=24`)
+- **pnpm** (package manager)
+- **Docker** + **Docker Compose** (for Postgres + MinIO)
+- **pnpm** global: `npm install -g pnpm` (if not already installed)
 
-```bash
-# unit tests
-$ pnpm run test
+---
 
-# e2e tests
-$ pnpm run test:e2e
+## 🚀 Quick Start (Exact Order)
 
-# test coverage
-$ pnpm run test:cov
-```
+Follow these steps in order. Do not skip steps.
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+### Step 1 — Clone the repository
 
 ```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
+git clone https://github.com/yahyacoder7/swimnow.git
+cd swimnow
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project:
+### Step 2 — Copy environment template
 
 ```bash
-$ pnpm install @nestjs/observe
+cp .env.example .env
 ```
 
-Then follow the [setup guide](https://docs.nestjs.com/observability/overview) - it takes a single import and an app key.
+Then edit `.env` if you need to change ports or passwords. The defaults work for local development.
 
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
+### Step 3 — Start PostgreSQL + MinIO (Docker)
 
-## Resources
+```bash
+docker compose up -d
+```
 
-Check out a few resources that may come in handy when working with NestJS:
+Wait for both containers to be healthy:
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+```bash
+docker compose ps
+```
 
-## Support
+You should see `swimnow-postgres` and `swimnow-minio` both running.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+### Step 4 — Install dependencies
 
-## Stay in touch
+```bash
+pnpm install
+```
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+### Step 5 — Generate Prisma client
 
-## License
+```bash
+pnpm exec prisma generate
+```
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+### Step 6 — Apply database migrations
+
+```bash
+pnpm exec prisma migrate deploy
+```
+
+This applies the 3 existing migrations.
+
+### Step 7 — Start the API server
+
+**Production build (recommended for handoff):**
+
+```bash
+pnpm build        # compiles to dist/
+pnpm start:prod   # runs: node dist/main
+```
+
+**Or development mode (watch):**
+
+```bash
+pnpm start:dev
+```
+
+The API will be running at: **http://localhost:3000/api/v1**
+
+---
+
+## 🔐 Environment Variables
+
+### `.env` (gitignored — create locally)
+
+Copy `.env.example` to `.env` and edit as needed. Required variables:
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `POSTGRES_USER` | Postgres username | `swimnow` |
+| `POSTGRES_PASSWORD` | Postgres password | (change it) |
+| `POSTGRES_DB` | Database name | `swimnow` |
+| `POSTGRES_PORT` | Host port for Postgres | `5432` |
+| `DATABASE_URL` | Full Prisma connection string | `postgresql://...` |
+| `MINIO_ROOT_USER` | MinIO access key | `swimnow-minio` |
+| `MINIO_ROOT_PASSWORD` | MinIO secret key | (change it) |
+| `MINIO_API_PORT` | Host port for MinIO S3 API | `9000` |
+| `MINIO_CONSOLE_PORT` | Host port for MinIO console | `9001` |
+| `MINIO_ENDPOINT` | App's S3 API URL | `http://localhost:9000` |
+| `MINIO_BUCKET_MEDIA` | Media bucket name | `media` |
+| `MINIO_BUCKET_AVATARS` | Avatars bucket name | `avatars` |
+| `MINIO_PUBLIC_URL` | Public URL for MinIO objects | `http://localhost:9000` |
+| `CORS_ORIGIN` | Frontend origin for CORS | `http://localhost:5173` |
+| `TZ` | Timezone | `UTC` |
+
+---
+
+## 🔑 Authentication (Cookie `sid`)
+
+All endpoints except `POST /auth/register` and `POST /auth/login` require an authenticated session.
+
+### Flow
+
+1. **`POST /auth/register`** — Creates the account. **Does NOT set a cookie.** Returns user data (without password).
+2. **`POST /auth/login`** — Validates email/password and sets an httpOnly `sid` cookie (7 days).
+3. **Every other request** — Must include the `sid` cookie.
+
+### Frontend requirement
+
+Always send credentials with requests:
+
+```js
+// fetch
+fetch('http://localhost:3000/api/v1/auth/me', {
+  credentials: 'include',  // REQUIRED — sends the sid cookie
+})
+
+// axios
+axios.get('http://localhost:3000/api/v1/auth/me', {
+  withCredentials: true,   // REQUIRED
+})
+```
+
+**Sessions are in-memory** — restarting the server invalidates all cookies. Users must log in again after a restart.
+
+---
+
+## 📖 API Documentation (Swagger)
+
+Interactive Swagger UI (with "Try it out"):
+
+| Resource | URL |
+|----------|-----|
+| Swagger UI | http://localhost:3000/api/docs |
+| OpenAPI JSON | http://localhost:3000/api/docs-json |
+| API Base | http://localhost:3000/api/v1 |
+| Health check | http://localhost:3000/api/v1/ → `"Hello World!"` |
+
+**How to test in Swagger UI:**
+
+1. Open `POST /auth/login` → Try it out → Enter email/password → Execute. This sets the `sid` cookie in your browser.
+2. The cookie is automatically attached to all subsequent "Try it out" calls in the same tab (`withCredentials: true` is configured).
+3. You cannot paste the cookie into the Authorize box (it's httpOnly). Log in through Swagger UI first.
+
+---
+
+## 📡 API Endpoints Overview
+
+All paths are prefixed with `/api/v1`.
+
+### Auth
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| POST | `/auth/register` | Create account (no cookie set) | ❌ |
+| POST | `/auth/login` | Login, sets `sid` cookie | ❌ |
+| GET | `/auth/me` | Get current user (photos hydrated to URLs) | ✅ |
+| POST | `/auth/logout` | Destroy session, clear cookie | ✅ |
+
+### Users
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| GET | `/users` | Current user's own profile | ✅ |
+| GET | `/users/:id` | Get user by ID (self-only) | ✅ |
+| PATCH | `/users/:id` | Update profile (self-only, no Zod validation at runtime) | ✅ |
+| DELETE | `/users/:id` | Delete account (self-only) | ✅ |
+| GET | `/users/:id/posts` | User's posts (raw, no media/URLs) | ✅ |
+| PATCH | `/users/me/avatar` | Upload avatar image (multipart, `avatar` field) | ✅ |
+| PATCH | `/users/me/cover` | Upload cover image (multipart, `cover` field) | ✅ |
+
+### Post
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| POST | `/post` | Create post | ✅ |
+| PATCH | `/post/:id` | Update post (owner only) | ✅ |
+| GET | `/post` | Feed (hydrated, 20 latest) | ✅ |
+| GET | `/post/:id` | Get post by id (hydrated) | ✅ |
+| DELETE | `/post/:id` | Delete post (owner only) | ✅ |
+| POST | `/post/:id/images` | Upload 1–10 images to post | ✅ |
+| DELETE | `/post/:id/images/:imageId` | Delete image from post | ✅ |
+| POST | `/post/:id/reactions` | Toggle like/dislike (single endpoint) | ✅ |
+
+### Comment
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| POST | `/post/:postId/comment` | Create comment | ✅ |
+| GET | `/post/:postId/comment` | Get comments for post | ✅ |
+| PATCH | `/comment/:id` | Update comment (owner only) | ✅ |
+| DELETE | `/comment/:id` | Delete comment (owner only) | ✅ |
+| POST | `/comment/:id/reactions` | Toggle like/dislike (single endpoint) | ✅ |
+
+### Friendship
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| POST | `/friendships/requests/:receiverId` | Send friend request | ✅ |
+| GET | `/friendships/requests` | Incoming pending requests | ✅ |
+| GET | `/friendships` | Accepted friends list | ✅ |
+| POST | `/friendships/:id/respond` | Accept or reject request (`{ action: 'ACCEPT' \| 'REJECT' }`) | ✅ |
+| DELETE | `/friendships/:id` | Unfriend or cancel pending | ✅ |
+
+### Conversation / Messages (Friends-Only)
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| POST | `/conversations/:userId` | Find or create 1-on-1 chat (requires ACCEPTED friendship) | ✅ |
+| GET | `/conversations` | List conversations with unread counts | ✅ |
+| POST | `/conversations/:id/messages` | Send message | ✅ |
+| GET | `/conversations/:id/messages?take=50&cursor=` | Cursor-paginated message history | ✅ |
+| PATCH | `/conversations/:id/read` | Mark conversation as read | ✅ |
+
+### Notification
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| GET | `/notification?limit=50` | User's notifications (newest first) | ✅ |
+| GET | `/notification/unread-count` | Unread count | ✅ |
+| PATCH | `/notification/:id/read` | Mark one as read | ✅ |
+| PATCH | `/notification/read-all` | Mark all as read | ✅ |
+| DELETE | `/notification/:id` | Delete notification | ✅ |
+
+---
+
+## ⚠️ Important Rules
+
+- **Friends-only chat:** You cannot start a conversation or send a message to someone you are not friends with. Requires an `ACCEPTED` friendship in either direction. Non-participants get `404` (chat existence is hidden).
+- **Reactions are toggle:** One endpoint each for post/comment reactions (`POST .../reactions` with `{ reaction: 'LIKE' \| 'DISLIKE' }`). Same reaction removes it; different reaction switches it. Returns `{ reaction, likeCount, dislikeCount }`.
+- **Friend request respond:** Single endpoint `POST /friendships/:id/respond` with `{ action: 'ACCEPT' \| 'REJECT' }`. Only the receiver can respond. Rejecting keeps the row as `REJECTED`; a later request reuses it.
+- **Photos:** Register/login return raw MinIO object keys. Auth/me, users, posts, comments, friendships, conversations return hydrated public URLs (or `null`).
+- **Notifications have no `actorId`:** Display text is derived from the `type` field plus the single non-null target FK (`postId`, `commentId`, `messageId`, or `friendshipId`).
+- **CORS:** Enabled for `http://localhost:5173` with `credentials: true`. Change `CORS_ORIGIN` in `.env` if your frontend runs elsewhere.
+- **Image uploads:** `multipart/form-data`, `image/*` only, max 5 MB per file.
+
+---
+
+## 🖥 Frontend Integration Notes
+
+- **Backend does NOT need NestJS installed globally.** It runs on plain Node: `node dist/main` (`pnpm start:prod`).
+- **Cookie auth:** Use `credentials: 'include'` on all fetch requests after login.
+- **Swagger:** Test all endpoints interactively at `http://localhost:3000/api/docs`.
+- **OpenAPI JSON:** Import into Postman or generate types from `http://localhost:3000/api/docs-json`.
+- **Session restart:** In-memory sessions are lost on server restart — users must re-login.
+
+---
+
+## 📦 Commands
+
+```bash
+# Infrastructure
+docker compose up -d          # Start Postgres + MinIO
+docker compose down           # Stop containers (keeps data)
+docker compose down -v        # Wipe all data (⚠️)
+
+# App
+pnpm install                  # Install dependencies
+pnpm build                    # Compile TypeScript to dist/
+pnpm start:prod               # Run: node dist/main
+pnpm start:dev                # Run in watch mode
+pnpm exec prisma generate     # Generate Prisma client
+pnpm exec prisma migrate deploy # Apply migrations
+pnpm lint                     # Run oxlint
+pnpm test                     # Run Jest tests
+```
+
+---
+
+## 📁 Project Structure
+
+```
+src/
+  main.ts                     # App entry: CORS, cookieParser, Swagger, Prisma filter
+  app.module.ts               # Module registration
+  docs/
+    swagger.setup.ts          # Swagger UI + OpenAPI config
+    api-schemas.ts            # Shared OpenAPI schema helpers
+  auth/                       # Register, login, me, logout (cookie sessions)
+  users/                      # Profile, avatar, cover upload
+  post/                       # Posts, images, reactions
+  comment/                    # Comments, reactions
+  friendship/                 # Friend requests, respond, friends list
+  conversation/               # 1-on-1 chats, messages
+  notification/               # Notification list, read, delete
+  storage/                    # MinIO service (uploads, URLs)
+  common/                     # Guards, pipes, filters, upload options
+prisma/
+  schema.prisma               # Database schema (do not modify)
+  migrations/                 # 3 applied migrations
+docs/
+  PROJECT_MAP.md              # Detailed route/convention map
+  API_HANDOFF.md              # Frontend handoff guide
+.env                          # Local environment (gitignored)
+.env.example                  # Environment template
+docker-compose.yml            # Postgres + MinIO
+```
+
+---
+
+## 🤝 Frontend Handoff
+
+- Backend runs on plain Node via `pnpm start:prod` — no NestJS installation needed by the frontend team.
+- Full interactive API reference: `http://localhost:3000/api/docs`
+- OpenAPI spec: `http://localhost:3000/api/docs-json`
+- See `docs/API_HANDOFF.md` for the complete frontend integration guide.

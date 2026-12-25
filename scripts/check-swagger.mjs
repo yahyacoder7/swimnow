@@ -1,4 +1,5 @@
 /**
+ * Made By Ai
  * Quick sanity check for the generated OpenAPI document.
  * Run while the app is up:  node scripts/check-swagger.mjs
  * Reports missing summaries / response schemas and a per-tag operation count.
