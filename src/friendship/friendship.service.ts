@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -106,5 +107,63 @@ export class FriendshipService {
     );
 
     return friendshipReq;
+  }
+
+  /**
+   * Responds to a pending friendship request.
+   *
+   * @param friendshipId - The friendship row ID (`:id` in the URL).
+   * @param userId - Authenticated user; must be the receiver of the request.
+   * @param action - 'ACCEPT' to become friends, 'REJECT' to refuse.
+   */
+  async respondToRequest(
+    friendshipId: string,
+    userId: string,
+    action: 'ACCEPT' | 'REJECT',
+  ) {
+    // Load the friendship row so we can validate ownership and current status.
+    const friendship = await this.prismaService.friendship.findUnique({
+      where: { id: friendshipId },
+    });
+
+    if (!friendship) {
+      throw new NotFoundException('Friend request not found');
+    }
+
+    // Only the receiver can accept/reject (the sender cannot answer their own request).
+    if (friendship.receiverId !== userId) {
+      throw new ForbiddenException(
+        'You are not authorized to respond to this friend request',
+      );
+    }
+
+    // Accept/reject only makes sense for a pending request.
+    if (friendship.status !== 'PENDING') {
+      throw new ConflictException('This friend request is not pending');
+    }
+
+    if (action === 'ACCEPT') {
+      const updated = await this.prismaService.friendship.update({
+        where: { id: friendshipId },
+        data: { status: 'ACCEPTED' },
+      });
+
+      // Notify the original sender that their request was accepted.
+      // receiverId here means notification recipient (the sender of the request).
+      await this.notificationService.notifyUser(
+        friendship.senderId,
+        NotificationType.FRIEND_ACCEPTED,
+        friendship.id,
+      );
+
+      return updated;
+    }
+
+    // REJECT: keep the same row as REJECTED so a future request can reuse it safely.
+    const updated = await this.prismaService.friendship.update({
+      where: { id: friendshipId },
+      data: { status: 'REJECTED' },
+    });
+    return updated;
   }
 }
