@@ -5,8 +5,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationService } from '../notification/notification.service';
+import { StorageService } from '../storage/storage.service';
 import { NotificationType } from '../generated/prisma/enums';
 
 @Injectable()
@@ -14,6 +16,8 @@ export class FriendshipService {
   constructor(
     private readonly prismaService: PrismaService,
     private readonly notificationService: NotificationService,
+    private readonly storageService: StorageService,
+    private readonly configService: ConfigService,
   ) {}
 
   /**
@@ -149,7 +153,6 @@ export class FriendshipService {
       });
 
       // Notify the original sender that their request was accepted.
-      // receiverId here means notification recipient (the sender of the request).
       await this.notificationService.notifyUser(
         friendship.senderId,
         NotificationType.FRIEND_ACCEPTED,
@@ -165,5 +168,89 @@ export class FriendshipService {
       data: { status: 'REJECTED' },
     });
     return updated;
+  }
+
+  /** Hydrates a public user profile's avatar key into a public URL (same as posts/comments). */
+  private hydrateProfile(user: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    profilePhoto: string | null;
+  }) {
+    const bucket = this.configService.get<string>('MINIO_BUCKET_AVATARS')!;
+    return {
+      ...user,
+      profilePhoto: user.profilePhoto
+        ? this.storageService.getPublicUrl(bucket, user.profilePhoto)
+        : null,
+    };
+  }
+
+  /** Returns incoming PENDING friend requests, newest first, with the sender's public profile. */
+  async getIncomingRequests(userId: string) {
+    const requests = await this.prismaService.friendship.findMany({
+      where: { receiverId: userId, status: 'PENDING' },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        sender: {
+          select: { id: true, firstName: true, lastName: true, profilePhoto: true },
+        },
+      },
+    });
+
+    return requests.map((r) => ({
+      ...r,
+      sender: this.hydrateProfile(r.sender),
+    }));
+  }
+
+  /** Returns ACCEPTED friendships for the current user with the OTHER user's public profile. */
+  async getFriends(userId: string) {
+    const friendships = await this.prismaService.friendship.findMany({
+      where: {
+        status: 'ACCEPTED',
+        OR: [{ senderId: userId }, { receiverId: userId }],
+      },
+      orderBy: { updatedAt: 'desc' },
+      include: {
+        sender: {
+          select: { id: true, firstName: true, lastName: true, profilePhoto: true },
+        },
+        receiver: {
+          select: { id: true, firstName: true, lastName: true, profilePhoto: true },
+        },
+      },
+    });
+
+    return friendships.map((f) => ({
+      id: f.id,
+      status: f.status,
+      createdAt: f.createdAt,
+      updatedAt: f.updatedAt,
+      otherUser: this.hydrateProfile(
+        f.senderId === userId ? f.receiver : f.sender,
+      ),
+    }));
+  }
+
+  /** Deletes a friendship row (unfriend, or cancel/decline a pending request). Only a participant can call it. */
+  async deleteFriendship(id: string, userId: string) {
+    const friendship = await this.prismaService.friendship.findUnique({
+      where: { id },
+      select: { senderId: true, receiverId: true },
+    });
+
+    if (!friendship) {
+      throw new NotFoundException('Friendship not found');
+    }
+
+    if (friendship.senderId !== userId && friendship.receiverId !== userId) {
+      throw new ForbiddenException(
+        'You are not authorized to delete this friendship',
+      );
+    }
+
+    await this.prismaService.friendship.delete({ where: { id } });
+    return { deleted: true };
   }
 }
