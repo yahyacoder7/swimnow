@@ -1,4 +1,4 @@
-import { Controller, Param, UseGuards, Req, Post, Body } from '@nestjs/common';
+import { Controller, Param, UseGuards, Req, Post, Body, Get, Delete } from '@nestjs/common';
 import { FriendshipService } from './friendship.service';
 import { SessionGuard } from '../common/guards/session/session.guard';
 import type { AuthedRequest } from '../common/guards/session/session.guard';
@@ -26,6 +26,20 @@ export class FriendshipController {
     );
   }
 
+  /** Lists incoming PENDING friend requests (sent to the current user). */
+  @UseGuards(SessionGuard)
+  @Get('requests')
+  getIncomingRequests(@Req() req: AuthedRequest) {
+    return this.friendshipService.getIncomingRequests(req.user!.id);
+  }
+
+  /** Lists ACCEPTED friends of the current user. */
+  @UseGuards(SessionGuard)
+  @Get()
+  getFriends(@Req() req: AuthedRequest) {
+    return this.friendshipService.getFriends(req.user!.id);
+  }
+
   /**
    * Responds to a pending friend request.
    * Body: { action: 'ACCEPT' | 'REJECT' }
@@ -44,5 +58,12 @@ export class FriendshipController {
       req.user!.id,
       dto.action,
     );
+  }
+
+  /** Deletes a friendship (unfriend or cancel a pending request). */
+  @UseGuards(SessionGuard)
+  @Delete(':id')
+  deleteFriendship(@Param('id') id: string, @Req() req: AuthedRequest) {
+    return this.friendshipService.deleteFriendship(id, req.user!.id);
   }
 }
